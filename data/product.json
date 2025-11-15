@@ -1,0 +1,45 @@
+{
+  "id": "mantequilla-mini-sweet-lychee",
+  "title": "Mantequilla Mini Sweet Lychee Purpure",
+  "description": "🍓✨Mantequilla corporal ultra hidratante con delicioso aroma a lychee 🍓✨ Su textura cremosa se derrite al contacto con la piel, dejándola suave, nutrida y con un acabado lleno de brillitos hermosos que iluminan sutilmente tu cuerpo. Ideal para usar después del baño y lucir una piel radiante, perfumada y con glow todo el día ✨💗",
+  "price": 9900,
+  "compare_at_price": 12000,
+  "currency": "COP",
+  "sku": "MANT-LYCHEE-MINI",
+  "available": true,
+  "vendor": "Purpure Makeup",
+  "type": "Cuidado Corporal",
+  "handle": "mantequilla-mini-sweet-lychee-purpure",
+  "images": [
+    "assets/images/product-1.jpg",
+    "assets/images/product-2.jpg",
+    "assets/images/product-3.jpg"
+  ],
+  "variants": [
+    {
+      "id": 1,
+      "title": "50ml - Mini",
+      "price": 9900,
+      "compareAtPrice": 12000,
+      "available": true,
+      "sku": "MANT-LYCHEE-50ML"
+    },
+    {
+      "id": 2,
+      "title": "100ml - Regular",
+      "price": 15900,
+      "compareAtPrice": 19900,
+      "available": true,
+      "sku": "MANT-LYCHEE-100ML"
+    },
+    {
+      "id": 3,
+      "title": "200ml - Grande",
+      "price": 25900,
+      "compareAtPrice": null,
+      "available": false,
+      "sku": "MANT-LYCHEE-200ML"
+    }
+  ],
+  "tags": ["corporal", "hidratante", "lychee", "nueva-coleccion", "brillos"]
+}
