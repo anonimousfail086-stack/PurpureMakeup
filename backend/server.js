@@ -5,29 +5,41 @@ const bodyParser = require('body-parser');
 const TelegramBot = require('node-telegram-bot-api');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 10000;
 
 // Middleware
 app.use(cors({
-    origin: process.env.FRONTEND_URL || '*',
+    origin: '*', // En producción, especifica tu dominio de Hostinger
     credentials: true
 }));
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 
-// Telegram Bot Setup
+// Telegram Bot Setup (sin polling para webhook)
 const bot = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: false });
 
-// In-memory storage (en producción usar Redis o base de datos)
+// Storage en memoria (usar Redis en producción si necesitas persistencia)
 const orderStatus = new Map();
 
 // ============================================
 // ENDPOINTS
 // ============================================
 
-// Health check
+// Health check (importante para Render)
+app.get('/', (req, res) => {
+    res.json({ 
+        status: 'online',
+        service: 'Purpure Makeup Webhook',
+        timestamp: new Date().toISOString() 
+    });
+});
+
 app.get('/health', (req, res) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+    res.json({ 
+        status: 'ok', 
+        orders: orderStatus.size,
+        timestamp: new Date().toISOString() 
+    });
 });
 
 // Enviar pedido a Telegram
@@ -62,7 +74,7 @@ app.post('/api/send-order', async (req, res) => {
         };
 
         // Enviar mensaje a Telegram
-        await bot.sendMessage(
+        const sentMessage = await bot.sendMessage(
             process.env.TELEGRAM_CHAT_ID,
             message,
             {
@@ -75,7 +87,8 @@ app.post('/api/send-order', async (req, res) => {
         orderStatus.set(orderNumber, {
             status: 'pending',
             timestamp: new Date().toISOString(),
-            orderData
+            orderData,
+            messageId: sentMessage.message_id
         });
 
         console.log(`✅ Pedido ${orderNumber} enviado a Telegram`);
@@ -95,7 +108,7 @@ app.post('/api/send-order', async (req, res) => {
     }
 });
 
-// Verificar estado del pedido
+// Verificar estado del pedido (polling desde frontend)
 app.get('/api/order-status/:orderNumber', (req, res) => {
     const { orderNumber } = req.params;
 
@@ -119,6 +132,8 @@ app.get('/api/order-status/:orderNumber', (req, res) => {
 // Webhook para callbacks de Telegram
 app.post('/webhook/telegram', async (req, res) => {
     try {
+        console.log('📨 Webhook recibido:', JSON.stringify(req.body, null, 2));
+
         const { callback_query } = req.body;
 
         if (callback_query) {
@@ -129,6 +144,8 @@ app.post('/webhook/telegram', async (req, res) => {
             // Extraer acción y número de orden
             const [action, orderNumber] = callbackData.split('_');
 
+            console.log(`🔔 Acción: ${action}, Orden: ${orderNumber}`);
+
             if (orderStatus.has(orderNumber)) {
                 const order = orderStatus.get(orderNumber);
 
@@ -136,6 +153,7 @@ app.post('/webhook/telegram', async (req, res) => {
                     // Confirmar pago
                     order.status = 'confirmed';
                     order.confirmedAt = new Date().toISOString();
+                    order.confirmedBy = callback_query.from.first_name;
                     orderStatus.set(orderNumber, order);
 
                     // Actualizar mensaje en Telegram
@@ -160,6 +178,7 @@ app.post('/webhook/telegram', async (req, res) => {
                     // Rechazar pago
                     order.status = 'rejected';
                     order.rejectedAt = new Date().toISOString();
+                    order.rejectedBy = callback_query.from.first_name;
                     orderStatus.set(orderNumber, order);
 
                     // Actualizar mensaje en Telegram
@@ -180,6 +199,13 @@ app.post('/webhook/telegram', async (req, res) => {
 
                     console.log(`❌ Pedido ${orderNumber} rechazado`);
                 }
+            } else {
+                console.log(`⚠️ Orden ${orderNumber} no encontrada en memoria`);
+
+                await bot.answerCallbackQuery(callback_query.id, {
+                    text: '⚠️ Orden no encontrada. Puede haber expirado.',
+                    show_alert: true
+                });
             }
         }
 
@@ -190,6 +216,20 @@ app.post('/webhook/telegram', async (req, res) => {
         res.sendStatus(500);
     }
 });
+
+// Limpiar órdenes antiguas (más de 24 horas)
+setInterval(() => {
+    const now = Date.now();
+    const oneDayAgo = now - (24 * 60 * 60 * 1000);
+
+    for (const [orderNumber, order] of orderStatus.entries()) {
+        const orderTime = new Date(order.timestamp).getTime();
+        if (orderTime < oneDayAgo) {
+            orderStatus.delete(orderNumber);
+            console.log(`🗑️ Orden ${orderNumber} eliminada (expirada)`);
+        }
+    }
+}, 60 * 60 * 1000); // Cada hora
 
 // ============================================
 // FUNCIONES AUXILIARES
@@ -250,20 +290,14 @@ function formatPrice(price) {
 // INICIAR SERVIDOR
 // ============================================
 
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
     console.log(`
 ╔════════════════════════════════════════════╗
 ║   🚀 Servidor iniciado correctamente      ║
 ║                                            ║
 ║   📡 Puerto: ${PORT}                         ║
-║   🌐 URL: http://localhost:${PORT}          ║
 ║   🤖 Bot: Configurado                     ║
-║                                            ║
-║   Endpoints disponibles:                   ║
-║   • GET  /health                          ║
-║   • POST /api/send-order                  ║
-║   • GET  /api/order-status/:orderNumber   ║
-║   • POST /webhook/telegram                ║
+║   🌐 Render.com Ready                     ║
 ╚════════════════════════════════════════════╝
     `);
 });
@@ -275,5 +309,4 @@ process.on('unhandledRejection', (error) => {
 
 process.on('uncaughtException', (error) => {
     console.error('❌ Uncaught Exception:', error);
-    process.exit(1);
 });
